@@ -1,4 +1,5 @@
 # Final Project Report: Binary Classification with Machine Learning
+**Live app:** https://telco-churn-app-kpum3o5ekzwug7rmmbdnj2.streamlit.app/
 ## Telecom Customer Churn Prediction
 
 **Course:** Python & AI  
