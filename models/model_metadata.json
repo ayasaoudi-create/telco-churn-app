@@ -1,0 +1,64 @@
+{
+  "model_name": "Tuned XGBoost",
+  "random_state": 42,
+  "optimal_threshold": 0.305,
+  "input_features": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "numerical_features": [
+    "tenure",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "categorical_features": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod"
+  ],
+  "test_metrics_default_0_50": {
+    "roc_auc": 0.8483,
+    "pr_auc": 0.6615,
+    "accuracy": 0.8091,
+    "precision": 0.6756,
+    "recall": 0.5401,
+    "f1": 0.6003
+  },
+  "test_metrics_tuned_threshold": {
+    "threshold": 0.305,
+    "accuracy": 0.7658,
+    "precision": 0.5414,
+    "recall": 0.7701,
+    "f1": 0.6358
+  }
+}
