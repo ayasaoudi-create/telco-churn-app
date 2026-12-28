@@ -1,4 +1,5 @@
-# Telecom Customer Churn — Binary Classification ML Project
+# Telecom Customer Churn — Binary Classification ML Project 
+**Live app:** https://telco-churn-app-kpum3o5ekzwug7rmmbdnj2.streamlit.app/
 
 **Course:** Python & AI (Instructor: Noura ABOUDI)  
 **Student:** Aya Saoudi *(Individual Project)*
