@@ -5,6 +5,7 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+import plotly.graph_objects as go
 import shap
 import streamlit as st
 
@@ -57,24 +58,6 @@ LOW_RISK_EXAMPLE = {
     "TotalCharges": 4742.4,
 }
 
-
-@st.cache_resource
-def load_artifacts():
-    pipeline = joblib.load(MODEL_PATH)
-    metadata = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
-    explainer = shap.TreeExplainer(pipeline.named_steps["clf"])
-    return pipeline, metadata, explainer
-
-
-def prepare_input(customer_data: dict, input_features: list[str]) -> pd.DataFrame:
-    df_in = pd.DataFrame([customer_data])[input_features].copy()
-    df_in["TotalCharges"] = pd.to_numeric(df_in["TotalCharges"], errors="coerce")
-    if int(customer_data["tenure"]) == 0:
-        df_in["TotalCharges"] = float("nan")
-    df_in["SeniorCitizen"] = df_in["SeniorCitizen"].replace({0: "No", 1: "Yes"})
-    return df_in
-
-
 PRETTY_NAMES = {
     "gender": "Gender",
     "SeniorCitizen": "Senior citizen",
@@ -96,6 +79,23 @@ PRETTY_NAMES = {
     "MonthlyCharges": "Monthly charges",
     "TotalCharges": "Total charges",
 }
+
+
+@st.cache_resource
+def load_artifacts():
+    pipeline = joblib.load(MODEL_PATH)
+    metadata = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
+    explainer = shap.TreeExplainer(pipeline.named_steps["clf"])
+    return pipeline, metadata, explainer
+
+
+def prepare_input(customer_data: dict, input_features: list[str]) -> pd.DataFrame:
+    df_in = pd.DataFrame([customer_data])[input_features].copy()
+    df_in["TotalCharges"] = pd.to_numeric(df_in["TotalCharges"], errors="coerce")
+    if int(customer_data["tenure"]) == 0:
+        df_in["TotalCharges"] = float("nan")
+    df_in["SeniorCitizen"] = df_in["SeniorCitizen"].replace({0: "No", 1: "Yes"})
+    return df_in
 
 
 def format_feature_value(orig_feature: str, raw_row: pd.Series) -> str:
@@ -143,6 +143,87 @@ def get_top_reasons(pipeline, explainer, df_in: pd.DataFrame, top_n: int = 3):
     raises = sorted([x for x in items if x[1] > 0], key=lambda x: x[1], reverse=True)[:top_n]
     lowers = sorted([x for x in items if x[1] < 0], key=lambda x: x[1])[:top_n]
     return raises, lowers
+
+
+def build_gauge_figure(prob: float, threshold: float) -> go.Figure:
+    prob_pct = prob * 100.0
+    thresh_pct = threshold * 100.0
+    bar_color = "#B91C1C" if prob >= 0.65 else ("#D97706" if prob >= 0.35 else "#15803D")
+
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number",
+            value=prob_pct,
+            number={"suffix": "%", "valueformat": ".1f", "font": {"size": 36, "color": "#1F4E79"}},
+            gauge={
+                "axis": {"range": [0, 100], "tickwidth": 1, "tickcolor": "#64748B"},
+                "bar": {"color": bar_color, "thickness": 0.32},
+                "bgcolor": "#F8FAFC",
+                "borderwidth": 1,
+                "bordercolor": "#E2E8F0",
+                "steps": [
+                    {"range": [0, 35], "color": "#DCFCE7"},
+                    {"range": [35, 65], "color": "#FEF3C7"},
+                    {"range": [65, 100], "color": "#FEE2E2"},
+                ],
+                "threshold": {
+                    "line": {"color": "#1E293B", "width": 3},
+                    "thickness": 0.85,
+                    "value": thresh_pct,
+                },
+            },
+        )
+    )
+    fig.update_layout(
+        height=205,
+        margin=dict(l=20, r=20, t=20, b=10),
+        paper_bgcolor="#FFFFFF",
+        font={"family": "sans-serif"},
+    )
+    return fig
+
+
+def build_shap_bar_figure(raises: list, lowers: list) -> go.Figure:
+    combined = lowers + raises
+    combined_sorted = sorted(combined, key=lambda x: x[1])
+
+    labels = [item[0] for item in combined_sorted]
+    values = [item[1] for item in combined_sorted]
+    strengths = [item[2] for item in combined_sorted]
+    colors = ["#DC2626" if v > 0 else "#16A34A" for v in values]
+    text_labels = [f"{s} ({'Raises' if v > 0 else 'Lowers'})" for v, s in zip(values, strengths)]
+
+    fig = go.Figure(
+        go.Bar(
+            x=values,
+            y=labels,
+            orientation="h",
+            marker_color=colors,
+            text=text_labels,
+            textposition="auto",
+            hovertemplate="%{y}<br>SHAP impact: %{x:+.3f}<extra></extra>",
+        )
+    )
+    max_abs = max((abs(v) for v in values), default=0.5)
+    pad = max(0.25, max_abs * 0.35)
+    fig.update_layout(
+        height=max(200, 48 * len(values) + 55),
+        margin=dict(l=10, r=15, t=10, b=25),
+        paper_bgcolor="#FFFFFF",
+        plot_bgcolor="#FFFFFF",
+        xaxis={
+            "title": "Effect on churn risk (left = lowers, right = raises)",
+            "zeroline": True,
+            "zerolinecolor": "#64748B",
+            "zerolinewidth": 1.5,
+            "range": [-(max_abs + pad), max_abs + pad],
+            "showgrid": True,
+            "gridcolor": "#F1F5F9",
+        },
+        yaxis={"automargin": True},
+        showlegend=False,
+    )
+    return fig
 
 
 def apply_example(example: dict) -> None:
@@ -200,47 +281,32 @@ def inject_styles() -> None:
             padding-bottom: 1.5rem;
             max-width: 1180px;
         }
-        .white-card {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 10px;
-            padding: 1.25rem 1.4rem;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-        }
-        .prob-value {
-            font-size: 2.5rem;
-            font-weight: 700;
-            color: #1F4E79;
-            line-height: 1.1;
-            margin: 0.25rem 0 0.5rem 0;
-        }
         .risk-badge {
             display: inline-block;
             padding: 0.25rem 0.75rem;
             border-radius: 999px;
             font-size: 0.85rem;
             font-weight: 600;
-            margin-bottom: 0.5rem;
+            margin-right: 0.5rem;
         }
         .risk-low { background-color: #DCFCE7; color: #15803D; border: 1px solid #BBF7D0; }
         .risk-medium { background-color: #FEF3C7; color: #B45309; border: 1px solid #FDE68A; }
         .risk-high { background-color: #FEE2E2; color: #B91C1C; border: 1px solid #FECACA; }
-        .pred-line {
-            font-size: 1.05rem;
+        .pred-inline {
+            font-size: 1.02rem;
             font-weight: 600;
             color: #1E293B;
-            margin-top: 0.25rem;
         }
         .reason-heading {
             font-size: 0.92rem;
             font-weight: 600;
             color: #1F4E79;
-            margin-bottom: 0.35rem;
+            margin-bottom: 0.25rem;
         }
         .subtle-note {
             font-size: 0.82rem;
             color: #64748B;
-            margin-top: 0.75rem;
+            margin-top: 0.5rem;
         }
         </style>
         """,
@@ -266,7 +332,7 @@ def main() -> None:
 
     with left_col:
         top_actions = st.columns([1.3, 1.0, 1.0], gap="small")
-        predict_clicked = top_actions[0].button("Predict Churn", type="primary", use_container_width=True)
+        top_actions[0].button("Predict Churn", type="primary", use_container_width=True)
         top_actions[1].button(
             "High-Risk Example",
             on_click=apply_example,
@@ -368,38 +434,25 @@ def main() -> None:
     raises, lowers = get_top_reasons(pipeline, explainer, df_in, top_n=3)
 
     with right_col:
-        st.markdown(
-            f"""
-            <div class="white-card">
-                <div style="font-size:0.85rem; color:#64748B; font-weight:600; text-transform:uppercase; letter-spacing:0.04em;">
-                    Churn Probability
-                </div>
-                <div class="prob-value">{prob * 100:.1f}%</div>
-                <span class="risk-badge {badge_cls}">{risk_tier}</span>
-                <div class="pred-line">Prediction (threshold {threshold:.3f}): {pred_text}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        st.progress(min(max(prob, 0.0), 1.0))
+        with st.container(border=True):
+            st.markdown('<div class="reason-heading">Churn Probability</div>', unsafe_allow_html=True)
+            st.plotly_chart(build_gauge_figure(prob, threshold), use_container_width=True, config={"displayModeBar": False})
+            st.markdown(
+                f'<span class="risk-badge {badge_cls}">{risk_tier}</span>'
+                f'<span class="pred-inline">Prediction (threshold {threshold:.3f}): {pred_text}</span>',
+                unsafe_allow_html=True,
+            )
 
         with st.container(border=True):
             st.markdown('<div class="reason-heading">Top reasons for this prediction</div>', unsafe_allow_html=True)
-            r1, r2 = st.columns(2)
-            with r1:
-                st.markdown("**Raises risk**")
-                if raises:
-                    for label, _, strength in raises:
-                        st.write(f"- {label} ({strength} effect)")
-                else:
-                    st.write("- No significant factors")
-            with r2:
-                st.markdown("**Lowers risk**")
-                if lowers:
-                    for label, _, strength in lowers:
-                        st.write(f"- {label} ({strength} effect)")
-                else:
-                    st.write("- No significant factors")
+            if raises or lowers:
+                st.plotly_chart(
+                    build_shap_bar_figure(raises, lowers),
+                    use_container_width=True,
+                    config={"displayModeBar": False},
+                )
+            else:
+                st.write("No significant factors")
 
         st.markdown('<div class="subtle-note">Educational demo, predictions are not certainties.</div>', unsafe_allow_html=True)
 

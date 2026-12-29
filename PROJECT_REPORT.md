@@ -1,5 +1,4 @@
 # Final Project Report: Binary Classification with Machine Learning
-**Live app:** https://telco-churn-app-kpum3o5ekzwug7rmmbdnj2.streamlit.app/
 ## Telecom Customer Churn Prediction
 
 **Course:** Python & AI  
@@ -161,7 +160,29 @@ Applying the F1-optimal threshold (`0.305`) to `X_test` (`1,035` No, `374` Yes):
 - **False Negatives (`86` missed churners):** Long average tenure (`31.4` mo), `51.16%` Month-to-month, `39.53%` Fiber optic — atypical churners whose profile resembled loyal customers.
 - **False Positives (`244` false alarms):** Newer subscribers (`18.5` mo avg), `95.90%` Month-to-month, `70.08%` Fiber optic (mean probability `0.4882`) — genuinely high-risk profiles that happened not to churn in that month.
 
-### 7.4 Permutation Importance & SHAP Explainability
+### 7.4 Top-K Budget Reach & Subgroup Check (Unseen Test Set, Reporting Only)
+- **Top-K Retention Reach:** If the retention team only contacts the highest-risk customers ranked by the model (out of `1,409` test customers and `374` actual churners):
+
+| Slice Contacted | Customers Contacted | Actual Churners Reached | % of All Churners Reached | Churn Rate in Slice | Lift vs Random |
+|---|---:|---:|---:|---:|---:|
+| **Top 10%** | `141` | `107` | **28.61%** | `75.89%` | `2.86×` |
+| **Top 20%** | `282` | `193` | **51.60%** | `68.44%` | `2.58×` |
+| **Top 30%** | `423` | `248` | **66.31%** | `58.63%` | `2.21×` |
+
+  *Plain-English meaning:* Calling just the top `20%` highest-risk customers reaches over half (`51.60%`) of everyone who actually churns — more than `2.5×` better than calling customers at random.
+
+- **Subgroup Check at Threshold `0.305`:**
+
+| Attribute | Group | Group Size (`n`) | Actual Churners | Base Churn Rate | ROC-AUC | Recall (`@0.305`) | False Positive Rate (`@0.305`) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `gender` | `Female` | `687` | `193` | `28.09%` | `0.8485` | `0.7409` | `0.2287` |
+| `gender` | `Male` | `722` | `181` | `25.07%` | `0.8493` | `0.8011` | `0.2421` |
+| `SeniorCitizen` | `No` | `1,187` | `276` | `23.25%` | `0.8498` | `0.7283` | `0.2053` |
+| `SeniorCitizen` | `Yes` | `222` | `98` | `44.14%` | `0.7886` | `0.8878` | `0.4597` |
+
+  *Plain-English meaning:* Across `gender`, `ROC-AUC` is similar (`0.8485` vs `0.8493`), while `Male` recall is slightly higher (`0.8011` vs `0.7409`). Across `SeniorCitizen`, senior customers (`n = 222`) have a much higher base churn rate (`44.14%` vs `23.25%`), lower `ROC-AUC` (`0.7886` vs `0.8498`), higher recall (`0.8878`), and a much higher false-positive rate (`0.4597` vs `0.2053`) at the same `0.305` cutoff. Close metrics across some groups do **not** mean the model is "fair" — fairness depends on error trade-offs, base-rate differences, and how interventions affect each group.
+
+### 7.5 Permutation Importance & SHAP Explainability
 - **Permutation Importance (Unseen Test Set):** Shuffling `Contract` (`0.0899`) causes the largest drop in test ROC-AUC, followed by `tenure` (`0.0494`), `MonthlyCharges` (`0.0086`), `InternetService` (`0.0075`), `OnlineSecurity` (`0.0061`), `TotalCharges` (`0.0043`), `TechSupport` (`0.0042`), and `PaymentMethod` (`0.0034`). Features at the bottom (`Dependents`, `gender`, `DeviceProtection`, `StreamingTV`, `Partner`) sit near `0.000`, confirming they add negligible predictive value.
 - **SHAP Global & Local Explanations:** The global SHAP summary plot confirms that `Month-to-month` contracts, short `tenure`, `Fiber optic` internet, `Electronic check` payments, and missing `OnlineSecurity`/`TechSupport` push churn risk upward, while `Two year` contracts and long `tenure` push risk downward. A local SHAP waterfall plot explains an individual high-risk test customer (index `3380`, actual churn = `1`, predicted probability = `0.8907`). *(Note: XGBoost SHAP values are on the **log-odds** scale, and numeric values shown in the waterfall plot are **standardized** z-scores produced by `StandardScaler` inside the pipeline.)*
 
@@ -173,7 +194,7 @@ The end-to-end preprocessing + tuned XGBoost pipeline is persisted and verified:
 - **Saved Pipeline:** `models/churn_pipeline.joblib` (`~418.9 KB`)
 - **Saved Metadata & Threshold:** `models/model_metadata.json`
 - **Self-Contained Inference Function (`predict_churn`):** Reloads the serialized pipeline, validates incoming schemas, normalizes `SeniorCitizen` (`replace({0: "No", 1: "Yes"})`), and returns churn probability, predicted label (`t = 0.305`), and risk tier (`Low`, `Medium`, `High`).
-- **Interactive Streamlit App (`app.py`):** Simple web UI that loads the saved pipeline, sets `TotalCharges` to `NaN` when `tenure == 0`, and predicts churn for one customer.
+- **Interactive Streamlit App (`app.py`):** Loads the saved pipeline, sets `TotalCharges` to `NaN` when `tenure == 0`, displays a Plotly probability gauge with a marker at the current threshold (`0.305`), and plots a Plotly red/green horizontal bar chart of the top SHAP reasons.
 
 **Sample Prediction Demo Verification (from reloaded `.joblib` pipeline, mixed `"Yes"`, `0`, `"No"`, `1` inputs):**
 1. *High-Risk New Fiber Customer* (`Month-to-month`, `SeniorCitizen="Yes"`, `tenure=2`, `$98.50/mo`, `Electronic check`): **86.47% churn probability → `Churn (Yes)` (`High Risk`)**
