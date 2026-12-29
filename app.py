@@ -191,7 +191,7 @@ def build_shap_bar_figure(raises: list, lowers: list) -> go.Figure:
     values = [item[1] for item in combined_sorted]
     strengths = [item[2] for item in combined_sorted]
     colors = ["#DC2626" if v > 0 else "#16A34A" for v in values]
-    text_labels = [f"{s} ({'Raises' if v > 0 else 'Lowers'})" for v, s in zip(values, strengths)]
+    text_labels = strengths
 
     fig = go.Figure(
         go.Bar(
@@ -201,14 +201,15 @@ def build_shap_bar_figure(raises: list, lowers: list) -> go.Figure:
             marker_color=colors,
             text=text_labels,
             textposition="auto",
+            cliponaxis=False,
             hovertemplate="%{y}<br>SHAP impact: %{x:+.3f}<extra></extra>",
         )
     )
     max_abs = max((abs(v) for v in values), default=0.5)
-    pad = max(0.25, max_abs * 0.35)
+    pad = max(0.45, max_abs * 0.55)
     fig.update_layout(
         height=max(200, 48 * len(values) + 55),
-        margin=dict(l=10, r=15, t=10, b=25),
+        margin=dict(l=10, r=45, t=10, b=25),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         xaxis={
